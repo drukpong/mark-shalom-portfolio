@@ -1,0 +1,52 @@
+name: Deploy Portfolio to AWS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy website
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::189750305972:role/github-actions-mark-shalom-portfolio
+          aws-region: us-east-1
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Deploy website assets to S3
+        run: |
+          aws s3 sync assets/ s3://mark-shalom-portfolio-189750305972-us-east-1/assets/ --delete
+
+      - name: Upload homepage
+        run: |
+          aws s3 cp index.html s3://mark-shalom-portfolio-189750305972-us-east-1/index.html
+
+      - name: Invalidate CloudFront cache
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id EJAH7TOWAVJ0L \
+            --paths "/*"
+
+      - name: Verify live website
+        run: |
+          curl --fail --silent --show-error \
+            --retry 5 \
+            --retry-delay 5 \
+            --output /dev/null \
+            --write-out "HTTP status: %{http_code}\n" \
+            https://d3e102mgej9i4b.cloudfront.net/
